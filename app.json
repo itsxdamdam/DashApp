@@ -13,15 +13,12 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.yourcompany.dash",
+      "bundleIdentifier": "com.workingboys.dash",
       "infoPlist": {
         "NSMotionUsageDescription": "Dash uses your device's motion sensor to count your steps.",
         "NSHealthShareUsageDescription": "Dash reads your step count from Apple Health.",
         "NSHealthUpdateUsageDescription": "Dash writes your step count to Apple Health.",
-        "UIBackgroundModes": [
-          "fetch",
-          "processing"
-        ]
+        "UIBackgroundModes": ["fetch", "processing"]
       }
     },
     "android": {
@@ -29,26 +26,9 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0A0A0F"
       },
-      "package": "com.yourcompany.dash",
-      "permissions": [
-        "ACTIVITY_RECOGNITION",
-        "FOREGROUND_SERVICE",
-        "RECEIVE_BOOT_COMPLETED"
-      ]
+      "package": "com.workingboys.dash",
+      "permissions": ["android.permission.ACTIVITY_RECOGNITION"]
     },
-    "plugins": [
-      "expo-sensors",
-      [
-        "expo-notifications",
-        {
-          "sounds": []
-        }
-      ]
-    ],
-    "extra": {
-      "eas": {
-        "projectId": "eca401a1-d561-4924-a14e-72057493fa3e"
-      }
-    }
+    "plugins": ["expo-sensors"]
   }
 }
