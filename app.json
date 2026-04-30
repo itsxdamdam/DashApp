@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "Dash",
+    "slug": "dash",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0A0A0F"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.yourcompany.dash",
+      "infoPlist": {
+        "NSMotionUsageDescription": "Dash uses your device's motion sensor to count your steps.",
+        "NSHealthShareUsageDescription": "Dash reads your step count from Apple Health.",
+        "NSHealthUpdateUsageDescription": "Dash writes your step count to Apple Health.",
+        "UIBackgroundModes": [
+          "fetch",
+          "processing"
+        ]
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0A0A0F"
+      },
+      "package": "com.yourcompany.dash",
+      "permissions": [
+        "ACTIVITY_RECOGNITION",
+        "FOREGROUND_SERVICE",
+        "RECEIVE_BOOT_COMPLETED"
+      ]
+    },
+    "plugins": [
+      "expo-sensors",
+      [
+        "expo-notifications",
+        {
+          "sounds": []
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "eca401a1-d561-4924-a14e-72057493fa3e"
+      }
+    }
+  }
+}
