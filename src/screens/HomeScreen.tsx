@@ -11,9 +11,9 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { useStepTracker } from "../hooks/useStepTracker";
 import { StepRing } from "../components/StepRing";
 import { StatCard } from "../components/StatCard";
+import { useStepTracker } from "../hooks/useStepTracker";
 
 const DAILY_GOAL = 10_000;
 
@@ -139,14 +139,23 @@ export function HomeScreen({ uid, displayName }: Props) {
           )}
         </Animated.View>
 
-        {!steps.isPedometerAvailable && (
+        {steps.permissionDenied && (
           <View style={styles.warningBanner}>
             <Text style={styles.warningText}>
-              ⚠️ Motion sensor unavailable. Steps may not track on this
-              device/simulator.
+              🔒 Permission denied. Go to Settings → Apps → Dash → Permissions →
+              Enable Physical Activity.
             </Text>
           </View>
         )}
+        {!steps.permissionDenied &&
+          !steps.isPedometerAvailable &&
+          !steps.isLoading && (
+            <View style={styles.warningBanner}>
+              <Text style={styles.warningText}>
+                ⚠️ Step counter hardware not found on this device.
+              </Text>
+            </View>
+          )}
 
         {/* Stat Cards */}
         <Animated.View style={[styles.stats, { opacity: fadeAnim }]}>

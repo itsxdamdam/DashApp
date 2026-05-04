@@ -6,6 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
+    "newArchEnabled": false,
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
@@ -18,7 +19,13 @@
         "NSMotionUsageDescription": "Dash uses your device's motion sensor to count your steps.",
         "NSHealthShareUsageDescription": "Dash reads your step count from Apple Health.",
         "NSHealthUpdateUsageDescription": "Dash writes your step count to Apple Health.",
-        "UIBackgroundModes": ["fetch", "processing"]
+        "UIBackgroundModes": [
+          "fetch",
+          "processing",
+          "fetch",
+          "processing"
+        ],
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -27,8 +34,20 @@
         "backgroundColor": "#0A0A0F"
       },
       "package": "com.workingboys.dash",
-      "permissions": ["android.permission.ACTIVITY_RECOGNITION"]
+      "permissions": [
+        "android.permission.ACTIVITY_RECOGNITION"
+      ]
     },
-    "plugins": ["expo-sensors"]
+    "plugins": [
+      "expo-sensors"
+    ],
+    "experiments": {
+      "tsconfigPaths": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "eca401a1-d561-4924-a14e-72057493fa3e"
+      }
+    }
   }
 }

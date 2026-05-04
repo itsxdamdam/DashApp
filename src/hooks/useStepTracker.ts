@@ -1,14 +1,20 @@
 // src/hooks/useStepTracker.ts
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { AppState, AppStateStatus, Platform } from 'react-native';
-import { Pedometer } from 'expo-sensors';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { syncSteps, getUserProfile } from '../services/firebase';
+import { useState, useEffect, useRef, useCallback } from "react";
+import {
+  AppState,
+  AppStateStatus,
+  Platform,
+  PermissionsAndroid,
+  Alert,
+} from "react-native";
+import { Pedometer } from "expo-sensors";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { syncSteps, getUserProfile } from "../services/firebase";
 
 const STORAGE_KEYS = {
-  BASELINE: 'dash_step_baseline',
-  TODAY_DATE: 'dash_today_date',
-  CACHED_STEPS: 'dash_cached_steps',
+  BASELINE: "dash_step_baseline",
+  TODAY_DATE: "dash_today_date",
+  CACHED_STEPS: "dash_cached_steps",
 };
 
 export interface StepData {
@@ -18,18 +24,43 @@ export interface StepData {
   daysTracked: number;
   isPedometerAvailable: boolean;
   isLoading: boolean;
+  permissionDenied: boolean;
   currentGoal: number;
-  goalProgress: number; // 0–1
+  goalProgress: number;
 }
 
 function getTodayString() {
-  return new Date().toISOString().split('T')[0];
+  return new Date().toISOString().split("T")[0];
 }
 
 function getMidnight() {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
   return d;
+}
+
+// Request Android ACTIVITY_RECOGNITION permission at runtime
+async function requestAndroidPermission(): Promise<boolean> {
+  if (Platform.OS !== "android") return true;
+
+  try {
+    // Android 10+ (API 29+) requires runtime permission
+    const granted = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION,
+      {
+        title: "Step Counter Permission",
+        message:
+          "Dash needs access to your physical activity to count your steps.",
+        buttonNeutral: "Ask Me Later",
+        buttonNegative: "Cancel",
+        buttonPositive: "Allow",
+      },
+    );
+    return granted === PermissionsAndroid.RESULTS.GRANTED;
+  } catch (e) {
+    console.warn("Permission error:", e);
+    return false;
+  }
 }
 
 export function useStepTracker(uid: string | null, goal = 10000) {
@@ -40,6 +71,7 @@ export function useStepTracker(uid: string | null, goal = 10000) {
     daysTracked: 0,
     isPedometerAvailable: false,
     isLoading: true,
+    permissionDenied: false,
     currentGoal: goal,
     goalProgress: 0,
   });
@@ -51,20 +83,16 @@ export function useStepTracker(uid: string | null, goal = 10000) {
   const updateSteps = useCallback(
     (raw: number) => {
       latestStepsRef.current = raw;
-      setData((prev) => {
-        const progress = Math.min(raw / goal, 1);
-        return {
-          ...prev,
-          todaySteps: raw,
-          goalProgress: progress,
-          isLoading: false,
-        };
-      });
+      setData((prev) => ({
+        ...prev,
+        todaySteps: raw,
+        goalProgress: Math.min(raw / goal, 1),
+        isLoading: false,
+      }));
     },
-    [goal]
+    [goal],
   );
 
-  // Load Firebase profile data into state
   const loadProfile = useCallback(async () => {
     if (!uid) return;
     try {
@@ -77,22 +105,41 @@ export function useStepTracker(uid: string | null, goal = 10000) {
         daysTracked: profile.daysTracked,
       }));
     } catch (e) {
-      console.warn('loadProfile error:', e);
+      console.warn("loadProfile error:", e);
     }
   }, [uid]);
 
-  // Sync steps to Firebase (debounced by interval)
   const doSync = useCallback(async () => {
     if (!uid) return;
     try {
       await syncSteps(uid, latestStepsRef.current);
       await loadProfile();
     } catch (e) {
-      console.warn('syncSteps error:', e);
+      console.warn("syncSteps error:", e);
     }
   }, [uid, loadProfile]);
 
   const startPedometer = useCallback(async () => {
+    // Step 1: Request permission on Android
+    if (Platform.OS === "android") {
+      const granted = await requestAndroidPermission();
+      if (!granted) {
+        setData((prev) => ({
+          ...prev,
+          isLoading: false,
+          permissionDenied: true,
+          isPedometerAvailable: false,
+        }));
+        Alert.alert(
+          "Permission Required",
+          "Dash needs Activity Recognition permission to count steps. Please enable it in Settings → Apps → Dash → Permissions.",
+          [{ text: "OK" }],
+        );
+        return;
+      }
+    }
+
+    // Step 2: Check if pedometer hardware is available
     const available = await Pedometer.isAvailableAsync();
     setData((prev) => ({ ...prev, isPedometerAvailable: available }));
 
@@ -101,47 +148,60 @@ export function useStepTracker(uid: string | null, goal = 10000) {
       return;
     }
 
-    if (Platform.OS === 'ios') {
-      // iOS: query historical steps from midnight → now for accuracy
-      const start = getMidnight();
-      const end = new Date();
+    // Step 3: Start counting
+    if (Platform.OS === "ios") {
+      // iOS: query Apple Health from midnight → now
       try {
-        const result = await Pedometer.getStepCountAsync(start, end);
+        const result = await Pedometer.getStepCountAsync(
+          getMidnight(),
+          new Date(),
+        );
         updateSteps(result.steps);
-        // Cache result
         await AsyncStorage.setItem(
           STORAGE_KEYS.CACHED_STEPS,
-          JSON.stringify({ steps: result.steps, date: getTodayString() })
+          JSON.stringify({ steps: result.steps, date: getTodayString() }),
         );
       } catch (e) {
-        console.warn('iOS stepCount error:', e);
+        console.warn("iOS stepCount error:", e);
+        setData((prev) => ({ ...prev, isLoading: false }));
       }
 
-      // Also subscribe for live updates
+      // Live updates
+      subscriptionRef.current?.remove();
       subscriptionRef.current = Pedometer.watchStepCount(async () => {
-        const r = await Pedometer.getStepCountAsync(getMidnight(), new Date());
-        updateSteps(r.steps);
+        try {
+          const r = await Pedometer.getStepCountAsync(
+            getMidnight(),
+            new Date(),
+          );
+          updateSteps(r.steps);
+        } catch (e) {
+          console.warn("iOS watch error:", e);
+        }
       });
     } else {
-      // Android: watch cumulative steps from sensor
-      // We store a baseline at midnight to compute today's steps
-      const cached = await AsyncStorage.getItem(STORAGE_KEYS.TODAY_DATE);
+      // Android: uses cumulative steps since last reboot
+      // We store a baseline at the start of each day
+      const storedDate = await AsyncStorage.getItem(STORAGE_KEYS.TODAY_DATE);
       const today = getTodayString();
 
-      if (cached !== today) {
-        // New day — reset baseline on first reading
+      if (storedDate !== today) {
+        // New day — clear yesterday's baseline
         await AsyncStorage.setItem(STORAGE_KEYS.TODAY_DATE, today);
         await AsyncStorage.removeItem(STORAGE_KEYS.BASELINE);
       }
+
+      // Remove old subscription before starting new one
+      subscriptionRef.current?.remove();
 
       subscriptionRef.current = Pedometer.watchStepCount(async (result) => {
         const baselineStr = await AsyncStorage.getItem(STORAGE_KEYS.BASELINE);
 
         if (!baselineStr) {
-          // First reading of the day — set as baseline
+          // First reading — record as today's starting point
           await AsyncStorage.setItem(
             STORAGE_KEYS.BASELINE,
-            String(result.steps)
+            String(result.steps),
           );
           updateSteps(0);
         } else {
@@ -155,20 +215,19 @@ export function useStepTracker(uid: string | null, goal = 10000) {
 
   useEffect(() => {
     if (!uid) return;
+
     loadProfile();
     startPedometer();
 
-    // Sync to Firebase every 60 seconds
     syncTimerRef.current = setInterval(doSync, 60_000);
 
-    // Sync when app comes to foreground
-    const sub = AppState.addEventListener('change', (state: AppStateStatus) => {
-      if (state === 'active') {
-        startPedometer(); // re-read steps (catches background steps on iOS)
+    const sub = AppState.addEventListener("change", (state: AppStateStatus) => {
+      if (state === "active") {
+        startPedometer();
         doSync();
       }
-      if (state === 'background') {
-        doSync(); // save before going to background
+      if (state === "background") {
+        doSync();
       }
     });
 
@@ -177,7 +236,7 @@ export function useStepTracker(uid: string | null, goal = 10000) {
       if (syncTimerRef.current) clearInterval(syncTimerRef.current);
       sub.remove();
     };
-  }, [uid, startPedometer, doSync, loadProfile]);
+  }, [uid]);
 
   return data;
 }
